@@ -25,8 +25,9 @@ self.addEventListener('fetch', (event) => {
     && (url.pathname === ROOT.pathname || url.pathname === new URL(HOME).pathname);
   if (isHome || assets.has(url.href)) {
     event.respondWith(caches.open(CACHE_NAME).then(async (cache) => {
-      const key = isHome ? HOME : request;
-      return await cache.match(key) ?? fetch(key);
+      const key = isHome ? HOME : url.href;
+      // Precached files have one static representation, even when a host varies responses by Origin.
+      return await cache.match(key, { ignoreVary: true }) ?? fetch(isHome ? HOME : request);
     }));
   }
 });
