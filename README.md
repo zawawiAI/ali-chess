@@ -10,6 +10,10 @@ Ali Chess is an offline chess game for iPad and the web. Play with a friend on o
 
 Game progress, settings, and records are stored on the device. The game uses no accounts, ads, analytics, or external services.
 
+## Gambit Training
+
+Choose **Gambit Training** to practice the Queen’s, King’s, Evans, Danish, Smith–Morra, or Vienna Gambit. Each drill has three moves for White, with scripted replies from Black, optional board hints, and an explanation of what the pawn offer achieves. The app saves your progress and keeps your regular game ready to resume.
+
 ## Develop
 
 Use Node.js 22 or later.

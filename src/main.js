@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import { chooseMove } from './ai.js';
+import { gambits, loadGambit } from './gambits.js';
 import { boardResult, drawClaim, opposite, side } from './rules.js';
 import { icon, piece, pieceNames } from './pieces.js';
 import './style.css';
@@ -22,7 +23,7 @@ const choice = (options, value, fallback) => Object.hasOwn(options, value) ? val
 const preferences = read('settings');
 const settings = { sound: preferences?.sound === true, theme: choice(themes, preferences?.theme, 'mint') };
 const saved = read('game');
-const game = new Chess();
+let game = new Chess();
 let moves = [];
 try {
   moves = (saved?.moves ?? []).map((move) => game.move(move));
@@ -43,6 +44,9 @@ let draftMode = mode;
 let worker = null;
 let aiTimer = null;
 let audio = null;
+let practice = null;
+const savedPractice = read('training');
+const completedGambits = new Set(savedPractice?.completed?.filter?.((id) => Object.hasOwn(gambits, id)));
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value).replace(/[&<>"']/g, (character) => ({
@@ -55,17 +59,21 @@ $('#app').innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><span class="brand-mark">${piece('n', 'w')}</span><span>Ali Chess</span></div>
-      <div class="header-actions"><button type="button" id="install" class="offline-pill">${icon('offline')}<span>Offline play</span></button>
+      <div class="header-actions">${button('bulb', 'Gambit Training', 'training', 'training-button')}<button type="button" id="install" class="offline-pill">${icon('offline')}<span>Offline play</span></button>
       ${button('settings', 'Settings', 'settings', 'settings-button')}</div>
     </div>
   </header>
   <main class="page">
     <div class="play-layout">
       <section class="play-area" aria-labelledby="game-title">
-        <div class="game-heading"><div><h1 id="game-title">Chess Arena</h1><p>Pick a piece. Make your move.</p></div>
+        <div class="game-heading"><div><h1 id="game-title" tabindex="-1">Chess Arena</h1><p id="game-subtitle">Pick a piece. Make your move.</p></div>
           <div class="mode-chip" id="mode-chip"></div>
         </div>
         <div id="opponent" class="player-card"></div>
+        <div id="coach" class="coach" hidden>
+          <div role="status" class="coach-copy"><strong id="coach-status"></strong><span id="coach-detail"></span></div>
+          ${button('bulb', 'Hint', 'practice-hint', 'secondary')}
+        </div>
         <div id="board" class="board" role="group" aria-label="Chessboard"></div>
         <div id="player" class="player-card"></div>
       </section>
@@ -76,6 +84,15 @@ $('#app').innerHTML = `
           <div class="control-row">${button('undo', 'Undo', 'undo', 'secondary')}${button('flag', 'Resign', 'resign', 'secondary')}</div>
           <button type="button" id="claim-draw" class="button secondary" hidden>Claim draw</button>
           <div class="status" role="status"><span id="status-dot" class="status-dot"></span><div><strong id="status-title"></strong><span id="status-detail"></span></div></div>
+        </section>
+        <section class="card practice-card" aria-labelledby="lesson-title" hidden>
+          <h2 id="lesson-title"></h2>
+          <p id="lesson-goal"></p>
+          <label for="lesson-progress" id="lesson-progress-label"></label>
+          <progress id="lesson-progress"></progress>
+          ${button('undo', 'Restart drill', 'practice-reset', 'secondary full')}
+          ${button('list', 'Choose a gambit', 'practice-choose', 'primary full')}
+          ${button('close', 'Back to game', 'practice-exit', 'secondary full')}
         </section>
         <section class="card moves-card">
           <h2>${icon('list')} Move history</h2>
@@ -89,6 +106,10 @@ $('#app').innerHTML = `
     </div>
   </main>
   <footer class="footer">Games and settings are saved on this device.</footer>
+  ${modal('training-dialog', 'Gambit Training', `
+    <p class="dialog-note">A gambit offers a pawn or piece to gain something else, like time to bring out your pieces. Practice one opening line at a time.</p>
+    <p class="training-count" id="training-count"></p>
+    <div id="gambit-list" class="gambit-list"></div>`)}
   ${modal('setup-dialog', 'New game', `
     <fieldset><legend>Who are you playing?</legend><div id="modes" class="option-grid">
       <button type="button" data-mode="ai">${icon('bot')} Computer</button><button type="button" data-mode="local">${icon('users')} A friend</button>
@@ -147,17 +168,19 @@ function renderBoard() {
     cell.classList.toggle('legal', destination);
     cell.classList.toggle('capture', legal.some((move) => move.to === square && move.captured));
     cell.classList.toggle('check', checkedKing);
-    cell.setAttribute('aria-label', [square, value && `${side(value.color)} ${pieceNames[value.type]}`, destination && 'Legal move', checkedKing && 'In check'].filter(Boolean).join(', '));
+    const hinted = practice?.hint?.from === square || practice?.hint?.to === square;
+    cell.classList.toggle('hinted', hinted);
+    cell.setAttribute('aria-label', [square, value && `${side(value.color)} ${pieceNames[value.type]}`, destination && 'Legal move', hinted && (practice.hint.from === square ? 'Hint source' : 'Hint destination'), checkedKing && 'In check'].filter(Boolean).join(', '));
     cell.setAttribute('aria-pressed', selected === square);
   }
 }
 
 function renderPlayer(selector, color) {
   const ai = mode === 'ai' && color === 'b';
-  const name = mode === 'local' ? side(color) : ai ? 'Computer' : 'You';
+  const name = practice ? 'You' : mode === 'local' ? side(color) : ai ? 'Computer' : 'You';
   const captured = moves.filter((move) => move.color === color && move.captured);
   const container = $(selector);
-  container.classList.toggle('active', !result && game.turn() === color);
+  container.classList.toggle('active', (practice ? practice.step < practice.lesson.steps.length : !result) && game.turn() === color);
   container.innerHTML = `<span class="avatar ${color === 'b' ? 'avatar-black' : 'avatar-white'}">${icon(ai ? 'bot' : 'person')}</span>
     <div class="player-info"><strong>${name}</strong><small>${side(color)} pieces</small></div>
     <div class="captured" aria-label="${captured.length ? 'Captured ' + captured.map((move) => pieceNames[move.captured]).join(', ') : 'No captured pieces'}">
@@ -184,6 +207,17 @@ function render() {
   renderPlayer('#opponent', 'b');
   renderPlayer('#player', 'w');
   renderHistory();
+  $('#opponent').hidden = Boolean(practice);
+  $('#coach').hidden = !practice;
+  $('.controls').hidden = Boolean(practice);
+  $('.practice-card').hidden = !practice;
+  $('.record-card').hidden = Boolean(practice);
+  $('#game-title').textContent = practice ? 'Gambit Training' : 'Chess Arena';
+  $('#game-subtitle').textContent = practice ? 'Play the opening as White.' : 'Pick a piece. Make your move.';
+  if (practice) {
+    renderPractice();
+    return;
+  }
   $('#mode-chip').innerHTML = mode === 'ai' ? `${icon('bot')} vs Computer <span>·</span> ${levels[difficulty][0]}` : `${icon('users')} Two players`;
   $('#undo').disabled = !moves.length;
   $('#resign').disabled = Boolean(result) || (mode === 'ai' && game.turn() === 'b');
@@ -258,7 +292,7 @@ function stopAI() {
 
 function queueAI() {
   stopAI();
-  if (result || mode !== 'ai' || game.turn() !== 'b') return;
+  if (practice || result || mode !== 'ai' || game.turn() !== 'b') return;
   const receive = ({ move, reason }) => {
     stopAI();
     if (reason) {
@@ -294,7 +328,8 @@ function focusSquare(square) {
 
 board.addEventListener('click', (event) => {
   const square = event.target.closest('[data-square]')?.dataset.square;
-  if (!square || result || (mode === 'ai' && game.turn() === 'b')) return;
+  const locked = practice ? practice.step === practice.lesson.steps.length : result || (mode === 'ai' && game.turn() === 'b');
+  if (!square || locked) return;
   wakeSound();
   focusSquare(square);
   const available = legal.filter((move) => move.to === square);
@@ -303,7 +338,8 @@ board.addEventListener('click', (event) => {
     $('#promotion-options').innerHTML = available.map((move) => `<button type="button" data-promotion="${move.promotion}">${piece(move.promotion, move.color)}${pieceNames[move.promotion]}</button>`).join('');
     $('#promotion-dialog').showModal();
   } else if (available.length) {
-    play(available[0]);
+    if (practice) practiceMove(available[0]);
+    else play(available[0]);
   } else {
     selected = game.get(square)?.color === game.turn() && selected !== square ? square : null;
     legal = selected ? game.moves({ square, verbose: true }) : [];
@@ -360,6 +396,108 @@ $('#promotion-options').addEventListener('click', (event) => {
   play(move);
 });
 $('#promotion-dialog').addEventListener('close', () => { promotion = null; });
+
+function savePractice() {
+  save('training', {
+    completed: [...completedGambits],
+    active: practice ? { id: practice.id, step: practice.step } : null
+  });
+}
+
+function renderPractice() {
+  const { lesson, step, hint, feedback } = practice;
+  const next = lesson.steps[step];
+  $('#mode-chip').innerHTML = `${icon('bulb')} ${step} of ${lesson.steps.length} moves`;
+  $('#lesson-title').textContent = lesson.name;
+  $('#lesson-goal').textContent = lesson.goal;
+  $('#lesson-progress-label').textContent = `${step} of ${lesson.steps.length} moves solved`;
+  $('#lesson-progress').max = lesson.steps.length;
+  $('#lesson-progress').value = step;
+  $('#practice-reset span').textContent = next ? 'Restart drill' : 'Practice again';
+  $('#coach-status').textContent = next ? (feedback || (hint ? 'Hint' : 'Your move')) : 'Gambit complete!';
+  $('#coach-detail').textContent = next ? (hint ? `${hint.from} to ${hint.to}. ${next.hint}` : next.hint) : lesson.takeaway;
+  $('#practice-hint').hidden = !next;
+  $('#practice-hint').setAttribute('aria-pressed', Boolean(hint));
+  $('#practice-hint span').textContent = hint ? 'Hide hint' : 'Hint';
+}
+
+function startPractice(id, step = 0) {
+  const lesson = gambits[id];
+  stopAI();
+  const regular = practice?.regular ?? { game, moves };
+  practice = { id, lesson, step, regular, hint: null, feedback: '' };
+  game = new Chess();
+  moves = loadGambit(game, lesson, step);
+  clearSelection();
+  savePractice();
+  render();
+}
+
+function practiceMove(move) {
+  const step = practice.lesson.steps[practice.step];
+  if (move.san !== step.move) {
+    practice.feedback = 'That move is legal. Try the lesson move.';
+    clearSelection();
+    renderBoard();
+    renderPractice();
+    return;
+  }
+  moves.push(game.move(move));
+  const reply = step.reply ? game.move(step.reply) : null;
+  if (reply) moves.push(reply);
+  practice.step++;
+  practice.hint = null;
+  practice.feedback = reply ? `Nice move! Black played ${reply.san}.` : '';
+  if (practice.step === practice.lesson.steps.length) completedGambits.add(practice.id);
+  clearSelection();
+  savePractice();
+  render();
+  const animated = reply ?? move;
+  slide(animated.from, animated.to);
+  playSound(Boolean(animated.captured));
+}
+
+function openGambits() {
+  $('#training-count').textContent = `${completedGambits.size} of ${Object.keys(gambits).length} gambits completed`;
+  $('#gambit-list').innerHTML = Object.entries(gambits).map(([id, { name, goal }]) => `
+    <button type="button" data-gambit="${id}">
+      <span><strong>${name}</strong><small>${goal}</small></span>
+      ${completedGambits.has(id) ? '<span class="gambit-done">Done</span>' : icon('chevron')}
+    </button>
+  `).join('');
+  $('#training-dialog').showModal();
+}
+
+$('#training').onclick = openGambits;
+$('#practice-choose').onclick = openGambits;
+$('#gambit-list').onclick = (event) => {
+  const id = event.target.closest('[data-gambit]')?.dataset.gambit;
+  if (!id) return;
+  $('#training-dialog').close();
+  startPractice(id);
+  $('#game-title').focus();
+};
+$('#practice-reset').onclick = () => {
+  startPractice(practice.id);
+  $('#game-title').focus();
+};
+$('#practice-exit').onclick = () => {
+  ({ game, moves } = practice.regular);
+  practice = null;
+  clearSelection();
+  savePractice();
+  render();
+  queueAI();
+  $('#game-title').focus();
+};
+$('#practice-hint').onclick = () => {
+  const next = practice.lesson.steps[practice.step];
+  if (!next) return;
+  practice.hint = practice.hint ? null : game.moves({ verbose: true }).find((move) => move.san === next.move);
+  practice.feedback = '';
+  renderBoard();
+  renderPractice();
+};
 
 function renderSetup() {
   document.querySelectorAll('[data-mode]').forEach((control) => control.setAttribute('aria-pressed', control.dataset.mode === draftMode));
@@ -472,5 +610,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 applyTheme();
-render();
-queueAI();
+const active = savedPractice?.active;
+if (active && Object.hasOwn(gambits, active.id) && Number.isInteger(active.step)
+    && active.step >= 0 && active.step <= gambits[active.id].steps.length) {
+  startPractice(active.id, active.step);
+} else {
+  render();
+  queueAI();
+}

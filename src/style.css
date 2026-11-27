@@ -248,3 +248,57 @@ legend { padding: 0; margin-bottom: 7px; font-weight: 850; }
   .game-heading p { font-size: 14px; }
   .mode-chip { align-self: flex-start; margin-top: 3px; }
 }
+
+.training-button { background: #ede4ff; color: #4c2f9c; border-color: #e3d7fd; }
+.training-button:hover { background: #e4d7ff; }
+.coach {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px 7px 12px;
+  background: #f1e9ff;
+  border: 1px solid #dbcaf6;
+  border-radius: 14px;
+}
+.coach-copy strong, .coach-copy span { display: block; }
+.coach-copy strong { font-size: 16px; font-weight: 850; }
+.coach-copy span { font-size: 14px; line-height: 1.35; color: #4d4066; }
+.coach .button { min-height: 44px; padding-inline: 9px; background: #fff; }
+.coach .button[aria-pressed="true"] { background: #e6d9fb; }
+.square.hinted { box-shadow: inset 0 0 0 4px #5939cb; z-index: 1; }
+.practice-card h2 { margin-bottom: 6px; }
+.practice-card p { margin-bottom: 15px; color: var(--muted); }
+.practice-card label { display: block; font-size: 14px; font-weight: 800; }
+.practice-card progress { display: block; width: 100%; margin: 3px 0 11px; accent-color: var(--purple); }
+.practice-card .button + .button { margin-top: 8px; }
+.training-count { color: #4e32a5; font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+.gambit-list { display: grid; gap: 7px; }
+.gambit-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 10px;
+  text-align: left;
+  background: #f8f5ff;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.gambit-list button:hover { background: #efe8ff; }
+.gambit-list strong, .gambit-list small { display: block; }
+.gambit-list small { color: var(--muted); font-size: 14px; line-height: 1.3; }
+.gambit-done {
+  background: #e8f5ed;
+  color: #29604a;
+  border-radius: 20px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 800;
+}
+@media (min-width: 375px) and (max-width: 600px) {
+  .header-actions .training-button { width: auto; padding-inline: 9px; gap: 5px; }
+  .header-actions .training-button span { position: static; width: auto; height: auto; clip-path: none; font-size: 13px; }
+}
