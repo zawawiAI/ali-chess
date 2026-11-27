@@ -220,7 +220,7 @@ legend { padding: 0; margin-bottom: 7px; font-weight: 850; }
 .install-steps { padding-left: 22px; margin-bottom: 0; }
 .install-steps li + li { margin-top: 7px; }
 @media (min-width: 741px) and (orientation: landscape) and (max-height: 850px) {
-  .play-layout { --board-size: clamp(360px, calc(100svh - 250px), 580px); grid-template-columns: minmax(0, var(--board-size)) minmax(285px, 330px); }
+  .play-layout { --board-size: clamp(360px, calc(100svh - 310px), 580px); grid-template-columns: minmax(0, var(--board-size)) minmax(285px, 330px); }
   .page { padding-top: 17px; }
   .topbar-inner { min-height: 64px; }
   .game-heading { margin-bottom: 12px; }
